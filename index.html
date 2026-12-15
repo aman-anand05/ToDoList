@@ -2,35 +2,128 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="FavIcon" href="https://img.icons8.com/?size=100&id=13462&format=png&color=000000">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="description" content="A simple, mobile-friendly To-Do List app with user accounts and backend persistence.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="ToDoList">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="stylesheet" href="style.css">
     <title>ToDoList</title>
 </head>
 <body>
 
-   <div class="header">
+    <header class="header">
+        <div class="logo">
+            <h1>ToDoList</h1>
+        </div>
 
-    <div class="logo"> <h1>ToDoList</h1> </div>
+        <button
+            type="button"
+            class="menu-toggle"
+            aria-expanded="false"
+            aria-controls="main-menu"
+            aria-label="Toggle navigation menu"
+        >
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+        </button>
 
-    <div class="menu">
-    <a href="?">Home</a>
-    <a href="?">About</a>
-    <a href="?">Contact</a> </div>
-    </div>
+        <nav class="menu" id="main-menu" aria-label="Main navigation">
+            <a href="./">Home</a>
+            <span class="user-badge" hidden></span>
+            <button type="button" class="nav-auth-btn nav-login-btn" hidden>Log in</button>
+            <button type="button" class="nav-auth-btn nav-logout-btn" hidden>Log out</button>
+            <button type="button" class="install-btn" hidden>Install App</button>
+        </nav>
+    </header>
 
+    <main class="app">
+        <section class="auth-card" aria-labelledby="auth-heading" hidden>
+            <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+                <button
+                    type="button"
+                    class="auth-tab is-active"
+                    role="tab"
+                    aria-selected="true"
+                    data-auth-mode="login"
+                >
+                    Log in
+                </button>
+                <button
+                    type="button"
+                    class="auth-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-auth-mode="register"
+                >
+                    Create account
+                </button>
+            </div>
 
-    <div class="control">
-        <input type="text" class="txt">
-        <!-- <button class="reset">Reset</button> -->
-        <button class="add">Add</button>
-    </div>
+            <h2 id="auth-heading" class="auth-heading">Log in to ToDoList</h2>
+            <p class="auth-subtitle">Sign in to sync your tasks with the database.</p>
 
-<div class="list">
+            <form class="auth-form" novalidate>
+                <div class="auth-field">
+                    <label for="auth-username">Username</label>
+                    <input
+                        id="auth-username"
+                        name="username"
+                        type="text"
+                        class="auth-input"
+                        autocomplete="username"
+                        placeholder="e.g. alex_dev"
+                        minlength="3"
+                        maxlength="32"
+                        required
+                    >
+                </div>
 
+                <div class="auth-field">
+                    <label for="auth-password">Password</label>
+                    <input
+                        id="auth-password"
+                        name="password"
+                        type="password"
+                        class="auth-input"
+                        autocomplete="current-password"
+                        placeholder="At least 6 characters"
+                        minlength="6"
+                        maxlength="128"
+                        required
+                    >
+                </div>
 
-</div>
+                <p class="auth-error" role="alert" hidden></p>
 
-<script src="script.js"></script>
+                <button type="submit" class="auth-submit">Log in</button>
+            </form>
+
+            <div class="auth-footer">
+                <button type="button" class="guest-btn">Continue as Guest (local browser only)</button>
+            </div>
+        </section>
+
+        <section class="todo-workspace" hidden>
+            <p class="sync-status" role="status" hidden></p>
+
+            <div class="control">
+                <input type="text" class="txt" aria-label="New task" placeholder="Enter a task...">
+                <!-- <button type="button" class="reset">Reset</button> -->
+                <button type="button" class="add">Add</button>
+            </div>
+
+            <div class="list" aria-live="polite"></div>
+        </section>
+    </main>
+
+    <script src="script.js"></script>
 </body>
 </html>
