@@ -376,6 +376,24 @@ class ServerIntegrationTests(unittest.TestCase):
             status, _ = client.request("GET", protected)
             self.assertEqual(status, 404, f"Expected 404 for {protected}")
 
+    def test_pwa_assets_and_headers(self) -> None:
+        for asset in ["/sw.js", "/manifest.webmanifest", "/shared.js"]:
+            req = Request(f"{self.base_url}{asset}", method="GET")
+            with build_opener().open(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200, f"Expected 200 for {asset}")
+                self.assertEqual(
+                    resp.headers.get("Cache-Control"),
+                    "no-store, must-revalidate",
+                )
+                body = resp.read().decode("utf-8")
+                if asset == "/manifest.webmanifest":
+                    manifest = json.loads(body)
+                    self.assertEqual(manifest.get("id"), "./")
+                    self.assertGreaterEqual(len(manifest.get("shortcuts", [])), 3)
+                elif asset == "/sw.js":
+                    self.assertIn("SKIP_WAITING", body)
+                    self.assertIn("todolist-v5", body)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
