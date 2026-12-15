@@ -5,6 +5,7 @@ from __future__ import annotations
 from http.cookiejar import CookieJar
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -54,6 +55,7 @@ class DatabaseTests(unittest.TestCase):
     def test_user_registration_and_auth(self) -> None:
         user = self.db.create_user("Alice_1", "secret123")
         self.assertEqual(user["username"], "Alice_1")
+        self.assertEqual(user["role"], "user")
 
         with self.assertRaises(ConflictError):
             self.db.create_user("alice_1", "anotherpass")
@@ -66,6 +68,7 @@ class DatabaseTests(unittest.TestCase):
 
         authed = self.db.authenticate_user("alice_1", "secret123")
         self.assertEqual(authed["id"], user["id"])
+        self.assertEqual(authed["role"], "user")
 
         with self.assertRaises(AuthenticationError):
             self.db.authenticate_user("alice_1", "wrongpass")
@@ -93,6 +96,27 @@ class DatabaseTests(unittest.TestCase):
 
         self.db.delete_session(token)
         self.assertIsNone(self.db.get_user_for_session(token))
+
+    def test_legacy_users_table_migration(self) -> None:
+        legacy_path = Path(self.tmpdir.name) / "legacy.db"
+        conn = sqlite3.connect(legacy_path)
+        conn.execute(
+            """
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+        conn.close()
+
+        migrated = Database(legacy_path)
+        self.assertFalse(migrated.has_admin())
+        user = migrated.create_user("legacy_user", "secret123")
+        self.assertEqual(user["role"], "user")
 
 
 class ServerIntegrationTests(unittest.TestCase):
@@ -141,6 +165,7 @@ class ServerIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         self.assertEqual(body["user"]["username"], "alice")
+        self.assertEqual(body["user"]["role"], "user")
 
         status, body = alice.request("GET", "/api/auth/me")
         self.assertEqual(status, 200)
@@ -200,13 +225,152 @@ class ServerIntegrationTests(unittest.TestCase):
         status, body = alice.request("GET", "/api/tasks")
         self.assertEqual(body["tasks"], [])
 
+    def test_contact_and_admin_dashboard_flow(self) -> None:
+        visitor = ApiClient(self.base_url)
+        user_client = ApiClient(self.base_url)
+        admin_client = ApiClient(self.base_url)
+
+        # Before admin setup
+        status, body = admin_client.request("GET", "/api/admin/status")
+        self.assertEqual(status, 200)
+        self.assertFalse(body["has_admin"])
+        self.assertFalse(body["is_admin"])
+
+        # Visitor submits contact form
+        status, body = visitor.request(
+            "POST",
+            "/api/contact",
+            {
+                "name": "Guest Visitor",
+                "email": "guest@example.com",
+                "subject": "Question",
+                "message": "How do I sync tasks across devices?",
+            },
+        )
+        self.assertEqual(status, 201)
+        visitor_msg_id = body["contact"]["id"]
+        self.assertEqual(body["contact"]["status"], "new")
+
+        # Invalid contact email fails validation
+        status, _ = visitor.request(
+            "POST",
+            "/api/contact",
+            {
+                "name": "Guest",
+                "email": "bad-email",
+                "subject": "Hi",
+                "message": "Hello there!",
+            },
+        )
+        self.assertEqual(status, 400)
+
+        # Registered user submits contact message and creates a task
+        status, reg_body = user_client.request(
+            "POST", "/api/auth/register", {"username": "charlie", "password": "password123"}
+        )
+        self.assertEqual(status, 201)
+        charlie_id = reg_body["user"]["id"]
+
+        status, task_body = user_client.request("POST", "/api/tasks", {"text": "User task"})
+        self.assertEqual(status, 201)
+        charlie_task_id = task_body["task"]["id"]
+
+        status, _ = user_client.request(
+            "POST",
+            "/api/contact",
+            {
+                "name": "Charlie",
+                "email": "charlie@example.com",
+                "subject": "Feature request",
+                "message": "Please add dark mode support.",
+            },
+        )
+        self.assertEqual(status, 201)
+
+        # Regular user cannot access admin overview
+        status, _ = user_client.request("GET", "/api/admin/overview")
+        self.assertEqual(status, 403)
+
+        # Initialize primary admin account
+        status, admin_body = admin_client.request(
+            "POST", "/api/admin/setup", {"username": "superadmin", "password": "adminpassword"}
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(admin_body["user"]["role"], "admin")
+        admin_id = admin_body["user"]["id"]
+
+        # Second admin setup must fail
+        status, _ = user_client.request(
+            "POST", "/api/admin/setup", {"username": "rogueadmin", "password": "adminpassword"}
+        )
+        self.assertEqual(status, 409)
+
+        # Admin fetches overview
+        status, overview = admin_client.request("GET", "/api/admin/overview")
+        self.assertEqual(status, 200)
+        self.assertEqual(overview["stats"]["total_users"], 2)
+        self.assertEqual(overview["stats"]["total_admins"], 1)
+        self.assertEqual(overview["stats"]["total_tasks"], 1)
+        self.assertEqual(overview["stats"]["total_messages"], 2)
+        self.assertEqual(overview["stats"]["new_messages"], 2)
+
+        # Admin updates contact message status and note
+        status, updated_msg = admin_client.request(
+            "PATCH",
+            f"/api/admin/messages/{visitor_msg_id}",
+            {"status": "resolved", "admin_note": "Create an account to sync across devices."},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(updated_msg["message"]["status"], "resolved")
+
+        # User sees their own contact messages
+        status, mine = user_client.request("GET", "/api/contact/mine")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(mine["messages"]), 1)
+        self.assertEqual(mine["messages"][0]["subject"], "Feature request")
+
+        # Admin cannot demote or delete self
+        status, _ = admin_client.request(
+            "PATCH", f"/api/admin/users/{admin_id}", {"role": "user"}
+        )
+        self.assertEqual(status, 409)
+        status, _ = admin_client.request("DELETE", f"/api/admin/users/{admin_id}")
+        self.assertEqual(status, 409)
+
+        # Admin promotes then demotes Charlie, moderates task, deletes visitor message
+        status, promoted = admin_client.request(
+            "PATCH", f"/api/admin/users/{charlie_id}", {"role": "admin"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(promoted["user"]["role"], "admin")
+
+        status, demoted = admin_client.request(
+            "PATCH", f"/api/admin/users/{charlie_id}", {"role": "user"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(demoted["user"]["role"], "user")
+
+        status, _ = admin_client.request("DELETE", f"/api/admin/tasks/{charlie_task_id}")
+        self.assertEqual(status, 200)
+
+        status, _ = admin_client.request("DELETE", f"/api/admin/messages/{visitor_msg_id}")
+        self.assertEqual(status, 200)
+
+        status, _ = admin_client.request("DELETE", f"/api/admin/users/{charlie_id}")
+        self.assertEqual(status, 200)
+
     def test_static_and_protected_paths(self) -> None:
         client = ApiClient(self.base_url)
 
-        status, html = client.request("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertIn("auth-card", html)
-        self.assertIn("/__livereload", html)
+        for page, marker in [
+            ("/", "auth-card"),
+            ("/contact.html", "contact-form"),
+            ("/admin.html", "admin-dashboard"),
+        ]:
+            status, html = client.request("GET", page)
+            self.assertEqual(status, 200, f"Expected 200 for {page}")
+            self.assertIn(marker, html)
+            self.assertIn("/__livereload", html)
 
         for protected in ["/db.py", "/server.py", "/todolist.db", "/.gitignore"]:
             status, _ = client.request("GET", protected)

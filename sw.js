@@ -1,9 +1,14 @@
-const CACHE_NAME = "todolist-v3";
+const CACHE_NAME = "todolist-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./contact.html",
+  "./admin.html",
   "./style.css",
+  "./shared.js",
   "./script.js",
+  "./contact.js",
+  "./admin.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./icons/icon-192.png",

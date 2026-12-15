@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local Python server with SQLite backend API, user auth, and SSE live-reload."""
+"""Local Python server with SQLite backend API, user auth, contact, admin, and SSE live-reload."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import socket
 import threading
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from db import (
     SESSION_TTL_DAYS,
@@ -216,9 +216,17 @@ class LiveReloadHandler(SimpleHTTPRequestHandler):
             return None
         return user
 
+    def _require_admin(self) -> dict | None:
+        user = self._require_auth()
+        if user is None:
+            return None
+        if user.get("role") != "admin":
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Admin privileges required."})
+            return None
+        return user
+
     @staticmethod
-    def _task_id_from_path(parsed_path: str) -> str | None:
-        prefix = "/api/tasks/"
+    def _single_segment_after(parsed_path: str, prefix: str) -> str | None:
         if not parsed_path.startswith(prefix):
             return None
         remainder = parsed_path[len(prefix) :]
@@ -226,8 +234,20 @@ class LiveReloadHandler(SimpleHTTPRequestHandler):
             return None
         return unquote(remainder)
 
+    @staticmethod
+    def _parse_int_id(raw_id: str, label: str = "ID") -> int:
+        try:
+            val = int(raw_id)
+        except ValueError as exc:
+            raise ValidationError(f"Invalid {label}.") from exc
+        if val <= 0:
+            raise ValidationError(f"Invalid {label}.")
+        return val
+
     def _handle_api(self, method: str) -> None:
-        parsed_path = urlsplit(self.path).path
+        split = urlsplit(self.path)
+        parsed_path = split.path
+        query = parse_qs(split.query)
         db: Database = self.server.db
 
         try:
@@ -274,6 +294,27 @@ class LiveReloadHandler(SimpleHTTPRequestHandler):
                 )
                 return
 
+            if parsed_path == "/api/contact" and method == "POST":
+                body = self._read_json_body()
+                user = self._current_user()
+                contact = db.create_contact_message(
+                    user_id=user["id"] if user else None,
+                    name=body.get("name"),
+                    email=body.get("email"),
+                    subject=body.get("subject"),
+                    message=body.get("message"),
+                )
+                self._send_json(HTTPStatus.CREATED, {"contact": contact})
+                return
+
+            if parsed_path == "/api/contact/mine" and method == "GET":
+                user = self._require_auth()
+                if user is None:
+                    return
+                messages = db.list_contact_messages_for_user(user["id"])
+                self._send_json(HTTPStatus.OK, {"messages": messages})
+                return
+
             if parsed_path == "/api/tasks":
                 user = self._require_auth()
                 if user is None:
@@ -293,7 +334,7 @@ class LiveReloadHandler(SimpleHTTPRequestHandler):
                     self._send_json(HTTPStatus.OK, {"deleted": deleted})
                     return
 
-            task_id = self._task_id_from_path(parsed_path)
+            task_id = self._single_segment_after(parsed_path, "/api/tasks/")
             if task_id is not None:
                 user = self._require_auth()
                 if user is None:
@@ -315,6 +356,109 @@ class LiveReloadHandler(SimpleHTTPRequestHandler):
                     return
                 if method == "DELETE":
                     removed = db.delete_task(user["id"], task_id)
+                    if not removed:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Task not found."})
+                        return
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+
+            # Admin status & one-time bootstrap
+            if parsed_path == "/api/admin/status" and method == "GET":
+                user = self._current_user()
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "has_admin": db.has_admin(),
+                        "is_admin": bool(user and user.get("role") == "admin"),
+                        "user": user,
+                    },
+                )
+                return
+
+            if parsed_path == "/api/admin/setup" and method == "POST":
+                body = self._read_json_body()
+                admin_user = db.create_initial_admin(body.get("username"), body.get("password"))
+                token = db.create_session(admin_user["id"])
+                self._send_json(
+                    HTTPStatus.CREATED,
+                    {"user": admin_user},
+                    headers=[("Set-Cookie", self._session_cookie_header(token, SESSION_MAX_AGE_SECONDS))],
+                )
+                return
+
+            if parsed_path == "/api/admin/overview" and method == "GET":
+                admin = self._require_admin()
+                if admin is None:
+                    return
+                status_filter = query.get("message_status", ["all"])[0]
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "stats": db.get_admin_stats(),
+                        "users": db.list_users_admin(),
+                        "messages": db.list_all_contact_messages(status_filter),
+                        "tasks": db.list_all_tasks_admin(),
+                    },
+                )
+                return
+
+            admin_user_id_raw = self._single_segment_after(parsed_path, "/api/admin/users/")
+            if admin_user_id_raw is not None:
+                admin = self._require_admin()
+                if admin is None:
+                    return
+                target_user_id = self._parse_int_id(admin_user_id_raw, "user ID")
+                if method in {"PATCH", "PUT"}:
+                    body = self._read_json_body()
+                    updated_user = db.update_user_role(
+                        target_user_id, body.get("role"), admin["id"]
+                    )
+                    if updated_user is None:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "User not found."})
+                        return
+                    self._send_json(HTTPStatus.OK, {"user": updated_user})
+                    return
+                if method == "DELETE":
+                    removed = db.delete_user_admin(target_user_id, admin["id"])
+                    if not removed:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "User not found."})
+                        return
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+
+            admin_msg_id_raw = self._single_segment_after(parsed_path, "/api/admin/messages/")
+            if admin_msg_id_raw is not None:
+                admin = self._require_admin()
+                if admin is None:
+                    return
+                message_id = self._parse_int_id(admin_msg_id_raw, "message ID")
+                if method in {"PATCH", "PUT"}:
+                    body = self._read_json_body()
+                    updated_msg = db.update_contact_message(
+                        message_id,
+                        status=body["status"] if "status" in body else None,
+                        admin_note=body["admin_note"] if "admin_note" in body else None,
+                    )
+                    if updated_msg is None:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Message not found."})
+                        return
+                    self._send_json(HTTPStatus.OK, {"message": updated_msg})
+                    return
+                if method == "DELETE":
+                    removed = db.delete_contact_message(message_id)
+                    if not removed:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Message not found."})
+                        return
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+
+            admin_task_id = self._single_segment_after(parsed_path, "/api/admin/tasks/")
+            if admin_task_id is not None:
+                admin = self._require_admin()
+                if admin is None:
+                    return
+                if method == "DELETE":
+                    removed = db.delete_task_admin(admin_task_id)
                     if not removed:
                         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Task not found."})
                         return
@@ -487,6 +631,12 @@ def main() -> None:
 
     root = Path(__file__).resolve().parent
     db = Database(args.db)
+
+    env_admin_user = os.environ.get("TODOLIST_ADMIN_USERNAME")
+    env_admin_pass = os.environ.get("TODOLIST_ADMIN_PASSWORD")
+    if env_admin_user and env_admin_pass:
+        db.ensure_admin_user(env_admin_user, env_admin_pass)
+
     watcher = FileWatcher(root)
     watcher.start()
 

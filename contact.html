@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="description" content="Contact ToDoList support or send feedback.">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="stylesheet" href="style.css">
+    <title>Contact — ToDoList</title>
+</head>
+<body>
+
+    <header class="header">
+        <div class="logo">
+            <h1>ToDoList</h1>
+        </div>
+
+        <button
+            type="button"
+            class="menu-toggle"
+            aria-expanded="false"
+            aria-controls="main-menu"
+            aria-label="Toggle navigation menu"
+        >
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+        </button>
+
+        <nav class="menu" id="main-menu" aria-label="Main navigation">
+            <a href="./">Home</a>
+            <a href="contact.html" aria-current="page">Contact</a>
+            <a href="admin.html">Admin</a>
+            <span class="user-badge" hidden></span>
+            <button type="button" class="nav-auth-btn nav-logout-btn" hidden>Log out</button>
+            <button type="button" class="install-btn" hidden>Install App</button>
+        </nav>
+    </header>
+
+    <main class="app">
+        <section class="panel-card" aria-labelledby="contact-heading">
+            <h2 id="contact-heading" class="auth-heading">Contact Us</h2>
+            <p class="auth-subtitle">Send a question, bug report, or feedback directly to the admin team.</p>
+
+            <form class="auth-form contact-form" novalidate>
+                <div class="auth-field">
+                    <label for="contact-name">Your Name</label>
+                    <input
+                        id="contact-name"
+                        name="name"
+                        type="text"
+                        class="auth-input"
+                        placeholder="Your name"
+                        maxlength="80"
+                        required
+                    >
+                </div>
+
+                <div class="auth-field">
+                    <label for="contact-email">Email Address</label>
+                    <input
+                        id="contact-email"
+                        name="email"
+                        type="email"
+                        class="auth-input"
+                        autocomplete="email"
+                        placeholder="you@example.com"
+                        maxlength="120"
+                        required
+                    >
+                </div>
+
+                <div class="auth-field">
+                    <label for="contact-subject">Subject</label>
+                    <input
+                        id="contact-subject"
+                        name="subject"
+                        type="text"
+                        class="auth-input"
+                        placeholder="How can we help?"
+                        minlength="2"
+                        maxlength="120"
+                        required
+                    >
+                </div>
+
+                <div class="auth-field">
+                    <label for="contact-message">Message</label>
+                    <textarea
+                        id="contact-message"
+                        name="message"
+                        class="auth-input auth-textarea"
+                        rows="5"
+                        placeholder="Write your message..."
+                        minlength="5"
+                        maxlength="2000"
+                        required
+                    ></textarea>
+                </div>
+
+                <p class="auth-error contact-error" role="alert" hidden></p>
+                <p class="form-success contact-success" role="status" hidden></p>
+
+                <button type="submit" class="auth-submit contact-submit">Send Message</button>
+            </form>
+        </section>
+
+        <section class="panel-card my-messages-section" aria-labelledby="my-messages-heading" hidden>
+            <div class="section-header">
+                <h2 id="my-messages-heading" class="section-title">My Submitted Messages</h2>
+                <button type="button" class="todo-btn refresh-mine-btn">Refresh</button>
+            </div>
+            <div class="my-messages-list"></div>
+        </section>
+    </main>
+
+    <script src="shared.js"></script>
+    <script src="contact.js"></script>
+</body>
+</html>

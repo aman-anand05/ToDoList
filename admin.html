@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="description" content="Admin dashboard for managing users, tasks, and contact messages.">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="stylesheet" href="style.css">
+    <title>Admin Dashboard — ToDoList</title>
+</head>
+<body>
+
+    <header class="header">
+        <div class="logo">
+            <h1>ToDoList</h1>
+        </div>
+
+        <button
+            type="button"
+            class="menu-toggle"
+            aria-expanded="false"
+            aria-controls="main-menu"
+            aria-label="Toggle navigation menu"
+        >
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+            <span class="menu-toggle-bar" aria-hidden="true"></span>
+        </button>
+
+        <nav class="menu" id="main-menu" aria-label="Main navigation">
+            <a href="./">Home</a>
+            <a href="contact.html">Contact</a>
+            <a href="admin.html" aria-current="page">Admin</a>
+            <span class="user-badge" hidden></span>
+            <button type="button" class="nav-auth-btn nav-logout-btn" hidden>Log out</button>
+            <button type="button" class="install-btn" hidden>Install App</button>
+        </nav>
+    </header>
+
+    <main class="app app-wide">
+        <section class="panel-card admin-gate" hidden>
+            <h2 class="auth-heading admin-gate-heading">Admin Sign In</h2>
+            <p class="auth-subtitle admin-gate-subtitle"></p>
+
+            <form class="auth-form admin-auth-form" novalidate hidden>
+                <div class="auth-field">
+                    <label for="admin-username">Admin Username</label>
+                    <input
+                        id="admin-username"
+                        name="username"
+                        type="text"
+                        class="auth-input"
+                        autocomplete="username"
+                        placeholder="e.g. admin"
+                        minlength="3"
+                        maxlength="32"
+                        required
+                    >
+                </div>
+
+                <div class="auth-field">
+                    <label for="admin-password">Password</label>
+                    <input
+                        id="admin-password"
+                        name="password"
+                        type="password"
+                        class="auth-input"
+                        autocomplete="current-password"
+                        placeholder="At least 6 characters"
+                        minlength="6"
+                        maxlength="128"
+                        required
+                    >
+                </div>
+
+                <p class="auth-error admin-auth-error" role="alert" hidden></p>
+
+                <button type="submit" class="auth-submit admin-auth-submit">Sign In</button>
+            </form>
+
+            <div class="admin-denied-actions" hidden>
+                <a href="./" class="todo-btn link-btn">Back to Tasks</a>
+                <button type="button" class="auth-submit switch-account-btn">Log out &amp; Switch Account</button>
+            </div>
+        </section>
+
+        <section class="admin-dashboard" hidden>
+            <div class="section-header dashboard-topbar">
+                <div>
+                    <h2 class="auth-heading">Admin Dashboard</h2>
+                    <p class="auth-subtitle dashboard-subtitle">Monitor users, tasks, and user contact messages.</p>
+                </div>
+                <button type="button" class="todo-btn admin-refresh-btn">Refresh Data</button>
+            </div>
+
+            <p class="sync-status admin-status-banner" role="status" hidden></p>
+
+            <div class="stats-grid" aria-label="Dashboard statistics">
+                <article class="stat-card">
+                    <span class="stat-label">Total Users</span>
+                    <strong class="stat-value" data-stat="total_users">0</strong>
+                    <span class="stat-meta" data-stat-meta="admins">0 admins</span>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-label">Total Tasks</span>
+                    <strong class="stat-value" data-stat="total_tasks">0</strong>
+                    <span class="stat-meta" data-stat-meta="tasks">0 done · 0 pending</span>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-label">Contact Messages</span>
+                    <strong class="stat-value" data-stat="total_messages">0</strong>
+                    <span class="stat-meta" data-stat-meta="messages">0 new</span>
+                </article>
+            </div>
+
+            <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+                <button type="button" class="auth-tab is-active" role="tab" aria-selected="true" data-admin-tab="messages">
+                    Contact Messages
+                </button>
+                <button type="button" class="auth-tab" role="tab" aria-selected="false" data-admin-tab="users">
+                    Users
+                </button>
+                <button type="button" class="auth-tab" role="tab" aria-selected="false" data-admin-tab="tasks">
+                    All Tasks
+                </button>
+            </div>
+
+            <section class="panel-card admin-panel" data-admin-panel="messages">
+                <div class="section-header">
+                    <h3 class="section-title">User Contact Messages</h3>
+                    <label class="filter-label">
+                        Status:
+                        <select class="filter-select message-status-filter">
+                            <option value="all">All</option>
+                            <option value="new">New</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="resolved">Resolved</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="admin-messages-list"></div>
+            </section>
+
+            <section class="panel-card admin-panel" data-admin-panel="users" hidden>
+                <div class="section-header">
+                    <h3 class="section-title">Registered Users</h3>
+                </div>
+                <div class="admin-users-list"></div>
+            </section>
+
+            <section class="panel-card admin-panel" data-admin-panel="tasks" hidden>
+                <div class="section-header">
+                    <h3 class="section-title">All User Tasks</h3>
+                </div>
+                <div class="admin-tasks-list"></div>
+            </section>
+        </section>
+    </main>
+
+    <script src="shared.js"></script>
+    <script src="admin.js"></script>
+</body>
+</html>
